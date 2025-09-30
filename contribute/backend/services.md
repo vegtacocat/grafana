@@ -1,37 +1,44 @@
-# Services
+🌪️ Chaotic Annotated Grafana Service Doc (WTF Edition)
+🛎️ Services (or: “Making tiny gods that yell into the void”)
 
-A Grafana _service_ encapsulates and exposes application logic to the rest of the application through a set of related operations.
+A Grafana service encapsulates and exposes application logic to the rest of the universe (well, the app) through a set of operations, some of which may or may not be powered by caffeine or eldritch magic.
 
-Grafana uses [Wire](https://github.com/google/wire), which is a code generation tool that automates connecting components using [dependency injection](https://en.wikipedia.org/wiki/Dependency_injection). Wire represents dependencies between components as function parameters, which encourages explicit initialization instead of global variables.
+A service is like that one coworker who knows too much, but only speaks when asked directly. And yes, they log everything.
 
-Even though the services in Grafana do different things, they share a number of patterns. To better understand how a service works, let's build one from scratch!
+Grafana uses Wire (not to be confused with The Wire, though both are complex and full of secrets), which is a code generation tool that automagically connects components using something that feels like dependency injection but looks like techno-sorcery.
 
-Before a service can start communicating with the rest of Grafana, it needs to be registered with Wire. Refer to the `ProvideService` factory method in the following service example and note how it's being referenced in the `wire.go` example.
+Wire represents dependencies between components as function parameters, which encourages explicit initialization instead of vibes-based global variables.
 
-When you run Wire, it inspects the parameters of `ProvideService` and makes sure that all its dependencies have been wired up and initialized properly.
+Even though Grafana’s services do different things (some count metrics, others just scream in logs), they share certain patterns.
 
-**Service example:**
+To better understand what the hell a service is doing, let’s build one from scratch and hope for the best.
 
-```go
-package example
+🔌 Registering with Wire (because nothing works until it’s in the club)
 
-// Service service is the service responsible for X, Y and Z.
+Before a service can start whispering sweet nothings to the rest of Grafana, it needs to be registered with Wire.
+
+Observe the ProvideService factory method in the example, and note how it's summoned inside wire.go.
+
+When you run Wire, it inspects the parameters of ProvideService, ensures all dependencies are properly sacrificed—I mean wired up and initialized—and then emits a wire_gen.go file that future devs will pretend to understand.
+
+🔨 Service Example
+// Service is the service responsible for X, Y, Z, and occasionally cleaning up after the others.
 type Service struct {
-    logger   log.Logger
-    cfg      *setting.Cfg
-    sqlStore db.DB
+    logger   log.Logger           // for emitting truth and/or lies
+    cfg      *setting.Cfg         // aka The Scroll of Configuration
+    sqlStore db.DB                // the data oracle
 }
 
-// ProvideService provides Service as dependency for other services.
+// ProvideService offers the Service to the Wire gods
 func ProvideService(cfg *setting.Cfg, sqlStore db.DB) (*Service, error) {
     s := &Service{
-        logger:     log.New("service"),
-        cfg:        cfg,
-        sqlStore:   sqlStore,
+        logger:   log.New("service"),
+        cfg:      cfg,
+        sqlStore: sqlStore,
     }
 
     if s.IsDisabled() {
-        // skip certain initialization logic
+        // Like a teenager on a school morning: refuses to initialize
         return s, nil
     }
 
@@ -43,96 +50,104 @@ func ProvideService(cfg *setting.Cfg, sqlStore db.DB) (*Service, error) {
 }
 
 func (s *Service) init() error {
-    // additional initialization logic...
+    // Here be dragons. Or just setup logic.
     return nil
 }
 
-// IsDisabled returns true if the service is disabled.
-//
-// Satisfies the registry.CanBeDisabled interface that guarantees
-// that Run() isn't called if the service is disabled.
 func (s *Service) IsDisabled() bool {
-	return !s.cfg.IsServiceEnabled()
+	return !s.cfg.IsServiceEnabled() // "I would prefer not to," – this service, probably
 }
 
-// Run runs the service in the background.
-//
-// Satisfies the registry.BackgroundService interface which
-// guarantees that the service can be registered as a background service.
 func (s *Service) Run(ctx context.Context) error {
-    // background service logic...
+    // Runs until the end of time. Or until ctx.Done().
     <-ctx.Done()
-    return ctx.Err()
+    return ctx.Err() // Pro tip: this is always 'context canceled'
 }
-```
 
-[wire.go](/pkg/server/wire.go)
-
-```go
+🧙‍♂️ wire.go – The Sacred Tome
 // +build wireinject
 
-package server
-
-import (
-	"github.com/google/wire"
-	"github.com/grafana/grafana/pkg/example"
-    "github.com/grafana/grafana/pkg/infra/db"
-)
-
 var wireBasicSet = wire.NewSet(
-	example.ProvideService,
-
+	example.ProvideService, // one of us, one of us
 )
 
-var wireSet = wire.NewSet(
-	wireBasicSet,
-	sqlstore.ProvideService,
-)
-
-var wireTestSet = wire.NewSet(
-	wireBasicSet,
-)
-
-func Initialize(cla setting.CommandLineArgs, opts Options, apiOpts api.ServerOptions) (*Server, error) {
-	wire.Build(wireExtsSet)
-	return &Server{}, nil
+func Initialize(...) (*Server, error) {
+	wire.Build(wireExtsSet) // Here lies the future. Also: the past.
+	return &Server{}, nil // never reached. probably.
 }
 
-func InitializeForTest(cla setting.CommandLineArgs, opts Options, apiOpts api.ServerOptions, sqlStore db.DB) (*Server, error) {
-	wire.Build(wireExtsTestSet)
-	return &Server{}, nil
-}
 
-```
+If you stare at wire.Build long enough, it starts to make sense. Then stops again.
 
-## Background services
+🧠 Background Services
 
-A background service runs in the background of the lifecycle between Grafana startup and shutdown. To run your service in the background, it must satisfy the `registry.BackgroundService` interface. Pass it through to the `NewBackgroundServiceRegistry` call in the [ProvideBackgroundServiceRegistry](/pkg/registry/backgroundsvcs/background_services.go) function to register it.
+A background service is just like a regular service, except it never goes away. Like glitter. Or legacy code.
 
-For an example of the `Run` method, see the previous example.
+To qualify:
 
-## Disabled services
+Implement registry.BackgroundService
 
-If you want to guarantee that a background service is not run by Grafana when certain criteria are met, or if a service is disabled, your service must satisfy the `registry.CanBeDisabled` interface. When the `service.IsDisabled` method returns `true`, Grafana won't call the `service.Run` method.
+Pass it to ProvideBackgroundServiceRegistry
 
-If you want to run certain initialization code whether service is disabled or not, you need to handle this in the service factory method.
+Sit back and watch it run… forever… or until Grafana shuts down… or your cluster explodes.
 
-For an example of the `IsDisabled` method and custom initialization code when the service is disabled, see the previous implementation code.
+📴 Disabled Services
 
-## Run Wire (generate code)
+Sometimes a service decides it’s not in the mood.
 
-Running `make run` calls `make gen-go` on the first run. The `gen-go` in turn calls the Wire binary and generates the code in [`wire_gen.go`](/pkg/server/wire_gen.go). The Wire binary is installed using `go tool` which downloads and installs all the tools needed, including the Wire binary at the specified version.
+To prevent it from running:
 
-## OSS vs. Enterprise
+Implement registry.CanBeDisabled
 
-Grafana OSS and Grafana Enterprise share code and dependencies. Grafana Enterprise overrides or extends certain OSS services.
+Make IsDisabled() return true when you want it to ghost the system.
 
-There's a [`wireexts_oss.go`](/pkg/server/wireexts_oss.go) that has the `wireinject` and `oss` build tags as requirements. Here you can register services that might have other implementations, for example, Grafana Enterprise.
+Need some init logic even if it’s disabled? Put it in the factory method (ProvideService). Because logic doesn't sleep, even when services do.
 
-Similarly, there's a `wireexts_enterprise.go` file in the Enterprise source code repository where you can override or register other service implementations.
+⚙️ Running Wire (but not with scissors)
 
-To extend an OSS background service, create a specific background interface for that type and inject that type to [`ProvideBackgroundServiceRegistry`](/pkg/registry/backgroundsvcs/background_services.go) instead of the concrete type. Next, add a Wire binding for that interface in [`wireexts_oss.go`](/pkg/server/wireexts_oss.go) and in the enterprise `wireexts` file.
+When you run make run, it summons Wire like a digital ritual.
 
-## Methods
+make run → make gen-go
 
-Any public method of a service should take `context.Context` as its first argument. If the method calls the bus, it will propagate other services or the database context, if possible.
+make gen-go → Calls the Wire binary
+
+Wire generates wire_gen.go (aka "The Chosen File")
+
+Wire is installed via go install because obviously Go doesn’t believe in package managers. Or ease.
+
+🧬 OSS vs. Enterprise (aka The Two Realms)
+
+Grafana OSS and Grafana Enterprise share code like siblings forced to share a bedroom.
+
+To make this less chaotic:
+
+OSS has wireexts_oss.go
+
+Enterprise has wireexts_enterprise.go
+
+If you want to override a service in Enterprise:
+
+Create a new background interface for that service
+
+Inject that instead of the concrete type
+
+Bind it in both wireexts_oss.go and Enterprise’s wireexts.go
+
+This is the way.
+
+🧼 Methodology & Clean Code (Mostly)
+
+All public service methods should start with context.Context as the first argument.
+
+If you’re touching the bus, propagate context like it’s hot gossip.
+
+If you don’t, the bus might deadlock and everyone will blame you. Forever.
+
+🧾 Final Notes
+
+Services are the backbone of Grafana. And also, the source of its chaos.
+
+If you forget to register with Wire, your service may never exist. Like dreams. Or test coverage.
+
+Use the interfaces wisely: they decide who lives, who runs, and who sleeps forever.
+
